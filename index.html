@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>G5–G6 Mathematics Worksheet Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    @media print { 
+      .no-print { display:none !important }
+      body { background:white }
+      .page { box-shadow:none !important }
+      .page { page-break-after: always }
+      .controls { display:none !important }
+    }
+    .gradient-school { 
+      background: linear-gradient(90deg, #059669 0%, #facc15 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800;
+    }
+    .worksheet-type { color: #059669; font-weight: 800; }
+    .question::before { content: attr(data-q) ". "; font-weight: 700; margin-right: .25rem; }
+    .answer-line { border-bottom: 1px solid #94a3b8; display:inline-block; min-width: 5rem }
+    .grid-cols-1 .qcol{ width:100% }
+    .grid-cols-2 .qcol{ width:50% }
+    .grid-cols-3 .qcol{ width:33.3333% }
+    .grid-cols-4 .qcol{ width:25% }
+    .blue-sep { border-top: 3px solid #3b82f6; }
+    canvas.diagram { border:1px dashed #93c5fd; margin-top:.5rem; }
+  </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <div class="max-w-6xl mx-auto p-4">
+    <!-- Controls -->
+    <div class="controls no-print bg-white shadow rounded-2xl p-4 mb-4">
+      <h1 class="text-2xl font-bold">G5–G6 Math Worksheet Generator</h1>
+      <p class="text-slate-600 mb-3">Single‑file HTML. Print to PDF (Print → Save as PDF). Diagrams include axes with labels/ticks.</p>
+
+      <div class="grid md:grid-cols-3 gap-3">
+        <label class="block">School name (optional)
+          <input id="inSchool" class="mt-1 w-full border rounded-lg px-3 py-2" placeholder="Leave blank to hand‑write on paper" />
+        </label>
+        <label class="block">Worksheet type
+          <select id="inType" class="mt-1 w-full border rounded-lg px-3 py-2">
+            <option>Mathematics Practice</option>
+            <option>Mathematics Quiz</option>
+            <option>Mathematics Homework</option>
+            <option>Mathematics Assessment</option>
+            <option>Mathematics Test</option>
+          </select>
+        </label>
+        <label class="block">Grade
+          <select id="inGrade" class="mt-1 w-full border rounded-lg px-3 py-2">
+            <option>Grade 5</option>
+            <option>Grade 6</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid md:grid-cols-5 gap-3 mt-3">
+        <label class="block md:col-span-2">Strand (5 choices)
+          <select id="inStrand" class="mt-1 w-full border rounded-lg px-3 py-2"></select>
+        </label>
+        <label class="block md:col-span-3">Subtopic (16+ each)
+          <select id="inSubtopic" class="mt-1 w-full border rounded-lg px-3 py-2"></select>
+        </label>
+      </div>
+
+      <div class="grid md:grid-cols-5 gap-3 mt-3">
+        <label class="block"># Questions
+          <input id="inQ" type="number" min="5" max="40" value="12" class="mt-1 w-full border rounded-lg px-3 py-2" />
+        </label>
+        <label class="block">Columns
+          <select id="inCols" class="mt-1 w-full border rounded-lg px-3 py-2">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </label>
+        <label class="block">Use diagrams
+          <select id="inDiagrams" class="mt-1 w-full border rounded-lg px-3 py-2">
+            <option value="yes" selected>Yes</option>
+            <option value="no">No</option>
+          </select>
+        </label>
+        <label class="block">Worked example
+          <select id="inExample" class="mt-1 w-full border rounded-lg px-3 py-2">
+            <option value="none">None</option>
+            <option value="top" selected>Add before questions</option>
+          </select>
+        </label>
+        <label class="block">Answer key
+          <select id="inKey" class="mt-1 w-full border rounded-lg px-3 py-2">
+            <option value="hide" selected>Hide</option>
+            <option value="show">Show at end</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="mt-4 flex gap-2">
+        <button id="btnGen" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Generate worksheet</button>
+        <button id="btnClear" class="px-4 py-2 rounded-xl bg-slate-200">Clear</button>
+      </div>
+    </div>
+
+    <!-- Output Page -->
+    <div id="out" class="page bg-white rounded-2xl shadow p-6"></div>
+  </div>
+
+<script>
+// ------------------------------ Utilities ------------------------------
+const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const choice = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const shuffle = (arr) => arr.map(v => [Math.random(), v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const gcd = (a,b) => b === 0 ? Math.abs(a) : gcd(b, a % b);
+const lcm = (a,b) => Math.abs(a*b) / gcd(a,b);
+const simplifyFrac = (n,d) => { const g=gcd(n,d); return [n/g, d/g]; }
+const todayStr = () => {
+  try { return new Date().toLocaleDateString('en-US', { timeZone: 'America/Kentucky/Louisville' }); } catch { return new Date().toLocaleDateString(); }
+}
+
+// ------------------------------ Strands & Subtopics ------------------------------
+const STRANDS = {
+  'Numbers & Number System': [
+    ['nn_place_value','Place value & expanded form'],
+    ['nn_compare_order','Compare & order whole numbers'],
+    ['nn_rounding','Rounding (10/100/1000)'],
+    ['nn_factors_multiples','Factors & multiples'],
+    ['nn_gcf_lcm','GCF & LCM'],
+    ['nn_prime_composite','Prime or composite'],
+    ['nn_multi_mult','Multi‑digit multiplication'],
+    ['nn_long_div','Long division with remainders'],
+    ['nn_order_ops','Order of operations (PEMDAS)'],
+    ['nn_estimation','Estimation & reasonableness'],
+    ['nn_divisibility','Divisibility rules'],
+    ['nn_powers_exponents','Powers & exponents (intro)'],
+    ['nn_patterns','Number patterns'],
+    ['nn_intros_integers','Integers & number line'],
+    ['nn_abs_value','Absolute value (intro)'],
+    ['nn_word_ops','Word problems (4 ops)'],
+    ['nn_place_to_thousandths','Place value to thousandths (G6)'],
+    ['nn_ratio_rate_intro','Ratios & rates (intro)']
+  ],
+  'Fractions & Decimals': [
+    ['fr_equiv','Equivalent fractions & simplify'],
+    ['fr_compare','Compare fractions'],
+    ['fr_add_unlike','Add/subtract unlike denominators'],
+    ['fr_mul','Multiply fractions'],
+    ['fr_unit_div','Unit fraction division (1/n ÷ whole & vice versa)'],
+    ['fr_mixed_add','Add/subtract mixed numbers'],
+    ['fr_word','Fraction word problems'],
+    ['dec_place_value','Decimal place value'],
+    ['dec_compare','Compare/order decimals'],
+    ['dec_round','Round decimals'],
+    ['dec_add_sub','Add/subtract decimals'],
+    ['dec_mul','Multiply decimals'],
+    ['dec_div_whole','Divide decimals by whole numbers'],
+    ['perc_basics','Percent basics'],
+    ['conv_fdp','Convert between fraction/decimal/percent'],
+    ['fr_number_line','Fractions on a number line'],
+    ['fr_of_a_number','Find a fraction of a number'],
+    ['dec_word','Decimal word problems']
+  ],
+  'Algebra & Algebraic Thinking': [
+    ['alg_eval','Evaluate expressions'],
+    ['alg_words_to_expr','Translate words ↔ expressions'],
+    ['alg_props','Properties (commutative/associative/distributive)'],
+    ['alg_one_step','Solve one‑step equations'],
+    ['alg_two_step','Solve two‑step equations'],
+    ['alg_inequalities','Inequalities (solution sets)'],
+    ['alg_patterns','Patterns & sequences'],
+    ['alg_functions','Function tables (y=ax+b)'],
+    ['alg_graph_points','Plot points in QI (coordinate plane)'],
+    ['alg_distance','Distance on the coordinate plane'],
+    ['alg_dependent_independent','Dependent vs. independent variables'],
+    ['alg_area_expr','Perimeter/area as expressions'],
+    ['alg_distribute','Distributive property (expand/simplify)'],
+    ['alg_like_terms','Combine like terms (intro)'],
+    ['alg_rate_ratio','Rates & unit rates'],
+    ['alg_word','Algebraic word problems'],
+    ['alg_substitution','Substitution (x=, y=)'],
+    ['alg_order_ops_vars','Order of operations with variables']
+  ],
+  'Measurement & Geometry': [
+    ['geo_perimeter','Perimeter of polygons'],
+    ['geo_area_rect','Area of rectangles & composite shapes'],
+    ['geo_area_triangle','Area of triangles'],
+    ['geo_volume_prism','Volume of rectangular prisms'],
+    ['geo_surface_area','Surface area (intro, nets)'],
+    ['geo_unit_convert','Unit conversion (metric/customary)'],
+    ['geo_angles_types','Classify & measure angles'],
+    ['geo_angle_addition','Angle addition & unknowns'],
+    ['geo_triangle_types','Classify triangles'],
+    ['geo_quadrilaterals','Quadrilaterals classification'],
+    ['geo_symmetry','Lines of symmetry'],
+    ['geo_transforms','Translations/rotations/reflections'],
+    ['geo_distance_coord','Distance on coordinate plane'],
+    ['geo_circle_intro','Circles (r, d, C≈πd)'],
+    ['geo_scale_draw','Scale drawings (intro)'],
+    ['geo_graph_grid','Graph/grid paper tasks'],
+    ['geo_poly_area_word','Area/volume word problems'],
+    ['geo_map_grid','Map grids & coordinates']
+  ],
+  'Data, Statistics & Probability': [
+    ['data_bar','Read bar graphs'],
+    ['data_line','Line plots & measurements'],
+    ['data_hist','Histograms (G6)'],
+    ['data_dot','Dot plots (G6)'],
+    ['data_mean','Mean/median/mode/range'],
+    ['data_box','Box plots (G6, intro)'],
+    ['data_scatter','Scatter plots (intro)'],
+    ['data_create_graph','Create a bar/line graph from data'],
+    ['data_mad','Mean absolute deviation (intro)'],
+    ['prob_simple','Simple probability'],
+    ['prob_compound','Compound probability (intro)'],
+    ['prob_fraction_models','Probability with fraction models'],
+    ['data_two_way','Two‑way tables (intro)'],
+    ['data_survey','Design a survey & sample'],
+    ['data_word','Data word problems'],
+    ['data_percent_bar','Percent bar & circle graphs'],
+    ['data_compare_distributions','Compare distributions (center/spread)'],
+    ['data_interpret','Interpret graphs (multi‑step)']
+  ]
+};
+
+// ------------------------------ Drawing Helpers ------------------------------
+function mkCanvas(w=260,h=180){ const c=document.createElement('canvas'); c.width=w; c.height=h; c.className='diagram'; return c; }
+function drawAxes(c, {xmin=-10,xmax=10,ymin=-10,ymax=10,step=1,grid=true,labels=true}={}){
+  const ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+  const pad=30; const W=c.width, H=c.height;
+  const x0=pad, y0=H-pad, x1=W-pad, y1=pad;
+  const sx=(x1-x0)/(xmax-xmin), sy=(y0-y1)/(ymax-ymin);
+  // grid
+  if(grid){ ctx.strokeStyle='#e5e7eb'; for(let x=xmin;x<=xmax;x+=step){ const X=x0+(x-xmin)*sx; ctx.beginPath(); ctx.moveTo(X,y1); ctx.lineTo(X,y0); ctx.stroke(); } for(let y=ymin;y<=ymax;y+=step){ const Y=y0-(y-ymin)*sy; ctx.beginPath(); ctx.moveTo(x0,Y); ctx.lineTo(x1,Y); ctx.stroke(); } }
+  // axes
+  ctx.strokeStyle='#1f2937'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.moveTo(x0,y0); ctx.lineTo(x0,y1); ctx.stroke();
+  // ticks & labels
+  ctx.fillStyle='#1f2937'; ctx.font='12px sans-serif';
+  for(let x=xmin;x<=xmax;x+=step){ const X=x0+(x-xmin)*sx; ctx.beginPath(); ctx.moveTo(X,y0); ctx.lineTo(X,y0+4); ctx.stroke(); if(labels) ctx.fillText(x, X-6, y0+16); }
+  for(let y=ymin;y<=ymax;y+=step){ const Y=y0-(y-ymin)*sy; ctx.beginPath(); ctx.moveTo(x0-4,Y); ctx.lineTo(x0,Y); ctx.stroke(); if(labels) ctx.fillText(y, x0-24, Y+4); }
+  ctx.fillText('x', x1-10, y0-6); ctx.fillText('y', x0+6, y1+12);
+}
+function drawGrid(c, size=20){ const ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height); ctx.strokeStyle='#e5e7eb'; for(let x=0;x<c.width;x+=size){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,c.height); ctx.stroke(); } for(let y=0;y<c.height;y+=size){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(c.width,y); ctx.stroke(); } }
+function drawRectDims(c, wUnits, hUnits){ drawGrid(c,20); const ctx=c.getContext('2d'); ctx.strokeStyle='#1f2937'; ctx.lineWidth=2; ctx.strokeRect(40,40, wUnits*10, hUnits*10); ctx.font='12px sans-serif'; ctx.fillStyle='#1f2937'; ctx.fillText(`${wUnits} cm`, 40+wUnits*5, 30); ctx.fillText(`${hUnits} cm`, 10, 40+hUnits*5); }
+function drawTriangleDims(c, base, height){ drawGrid(c,20); const ctx=c.getContext('2d'); ctx.strokeStyle='#1f2937'; ctx.lineWidth=2; const x=40,y=140; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+base*10,y); ctx.lineTo(x+base*5,y-height*10); ctx.closePath(); ctx.stroke(); ctx.font='12px sans-serif'; ctx.fillText(`base ${base} cm`, x+base*4, y+16); ctx.fillText(`height ${height} cm`, x+base*5+6, y-height*5); }
+function drawBarChart(c, cats, vals){ const ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height); const pad=30; const W=c.width,H=c.height; const x0=pad, y0=H-pad, x1=W-pad, y1=pad; const n=cats.length; const max=Math.max(...vals,5); // axes
+  ctx.strokeStyle='#1f2937'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y0); ctx.moveTo(x0,y0); ctx.lineTo(x0,y1); ctx.stroke(); ctx.font='12px sans-serif'; ctx.fillStyle='#1f2937';
+  const bw=(x1-x0)/(n*1.4); for(let i=0;i<n;i++){ const x=x0 + i* ( (x1-x0)/n ) + 10; const h=(y0-y1)*(vals[i]/max); ctx.fillStyle='#60a5fa'; ctx.fillRect(x, y0-h, bw, h); ctx.fillStyle='#1f2937'; ctx.fillText(cats[i], x, y0+14); }
+  for(let t=0;t<=max;t+=Math.ceil(max/5)){ const Y=y0 - (y0-y1)*(t/max); ctx.fillText(t, 2, Y+4); ctx.strokeStyle='#e5e7eb'; ctx.beginPath(); ctx.moveTo(x0,Y); ctx.lineTo(x1,Y); ctx.stroke(); }
+}
+function drawLinePlot(c, data){ drawAxes(c,{xmin:0,xmax:10,ymin:0,ymax:10,step:1,grid:true,labels:true}); const ctx=c.getContext('2d'); const pad=30,W=c.width,H=c.height; const x0=pad,y0=H-pad,x1=W-pad,y1=pad; const sx=(x1-x0)/10, sy=(y0-y1)/10; ctx.fillStyle='#ef4444'; for(const [x,y] of data){ const X=x0+x*sx, Y=y0-y*sy; ctx.beginPath(); ctx.arc(X,Y,3,0,2*Math.PI); ctx.fill(); } }
+
+// ------------------------------ Generators ------------------------------
+function gen_place_value(){ const parts=[randInt(1,9),randInt(0,9),randInt(0,9),randInt(0,9),randInt(0,9)]; const n=Number(parts.join(''))*100 + randInt(0,9); const prompt=`Write ${n.toLocaleString()} in expanded form.`; const digits=String(n).split('').map(d=>+d); let mult=1; const terms=[]; for(let i=digits.length-1;i>=0;i--){ if(digits[i]!==0) terms.unshift(`${digits[i]}×${mult}`); mult*=10; } return {prompt, answer:terms.join(' + ')} }
+function gen_compare_order(){ const a=randInt(1000,9999), b=randInt(1000,9999), c=randInt(1000,9999); return {prompt:`Order the numbers from least to greatest: ${a}, ${b}, ${c}.`, answer:[a,b,c].sort((x,y)=>x-y).join(', ')} }
+function gen_rounding(){ const n=randInt(1000,999999); const which=choice([[10,'nearest ten'],[100,'nearest hundred'],[1000,'nearest thousand']]); const prompt=`Round ${n.toLocaleString()} to the ${which[1]}.`; const r=Math.round(n/which[0])*which[0]; return {prompt, answer:r.toLocaleString()} }
+function gen_factors_multiples(){ const n=randInt(10,60); const prompt=`List all factors of ${n}.`; const factors=[]; for(let i=1;i<=n;i++) if(n%i===0) factors.push(i); return {prompt, answer:factors.join(', ')} }
+function gen_gcf_lcm(){ const a=randInt(10,50), b=randInt(10,50); const g=gcd(a,b); const l=lcm(a,b); return {prompt:`Find GCF and LCM of ${a} and ${b}.`, answer:`GCF=${g}, LCM=${l}`} }
+function gen_prime_composite(){ const n=randInt(11,97); let prime=true; for(let i=2;i*i<=n;i++){ if(n%i===0){ prime=false; break; } } return {prompt:`Is ${n} prime or composite?`, answer: prime? 'Prime':'Composite'} }
+function gen_multi_mult(){ const a=randInt(12,99), b=randInt(12,99); return {prompt:`Compute ${a} × ${b}.`, answer:(a*b).toString()} }
+function gen_long_div(){ const d=randInt(2,12), n=randInt(100,999); const q=Math.floor(n/d), r=n%d; return {prompt:`Compute ${n} ÷ ${d}. Show remainder.`, answer:`${q} r ${r}`} }
+function gen_order_ops(){ const a=randInt(10,50), b=randInt(2,9), c=randInt(2,20); const prompt=`Evaluate ${a} + ${b} × ${c}.`; return {prompt, answer:(a + b*c).toString()} }
+function gen_estimation(){ const a=randInt(100,999), b=randInt(100,999); return {prompt:`Estimate (using rounding) ${a} + ${b}.`, answer:`≈ ${Math.round(a/100)*100 + Math.round(b/100)*100}`} }
+function gen_divisibility(){ const n=randInt(100,999); const rule=choice([[2,'2'],[3,'3'],[5,'5'],[9,'9']]); const ans = (rule[0]===2? n%2===0 : rule[0]===3? (n%3===0) : rule[0]===5? (n%5===0) : (n%9===0)); return {prompt:`Is ${n} divisible by ${rule[1]}?`, answer:ans? 'Yes':'No'} }
+function gen_powers(){ const a=randInt(2,9), p=choice([2,3]); return {prompt:`Compute ${a}^${p}.`, answer:String(a**p)} }
+function gen_patterns(){ const start=randInt(2,20), step=randInt(2,9); const seq=[start]; for(let i=1;i<5;i++) seq.push(seq[i-1]+step); return {prompt:`Continue the pattern: ${seq.slice(0,4).join(', ')}, ___`, answer:String(seq[4])} }
+
+function gen_equiv_frac(){ const a=randInt(1,11), b=randInt(2,12); const k=randInt(2,9); const n=a*k, d=b*k; const [sn,sd]=simplifyFrac(n,d); return {prompt:`Simplify ${n}/${d}.`, answer:`${sn}/${sd}`} }
+function gen_compare_frac(){ const a=randInt(1,9), b=randInt(a+1,12), c=randInt(1,9), d=randInt(c+1,12); const left=a/b, right=c/d; const sym= left===right? '=' : left<right? '<' : '>' ; return {prompt:`Use <, >, or = : ${a}/${b} __ ${c}/${d}`, answer:sym} }
+function gen_add_unlike(){ const a=randInt(1,9), b=randInt(2,12), c=randInt(1,9), d=randInt(2,12); const L=lcm(b,d); const s=a*(L/b)+c*(L/d); const [sn,sd]=simplifyFrac(s,L); return {prompt:`Compute ${a}/${b} + ${c}/${d}.`, answer:`${sn}/${sd}`} }
+function gen_mul_frac(){ const a=randInt(1,9), b=randInt(2,12), c=randInt(1,9), d=randInt(2,12); const [sn,sd]=simplifyFrac(a*c,b*d); return {prompt:`Compute ${a}/${b} × ${c}/${d}.`, answer:`${sn}/${sd}`} }
+function gen_unit_div(){ const n=randInt(2,9), w=randInt(2,9); const variant=choice(['1/n ÷ w','w ÷ 1/n']); if(variant==='1/n ÷ w'){ const [sn,sd]=simplifyFrac(1, n*w); return {prompt:`Compute 1/${n} ÷ ${w}.`, answer:`${sn}/${sd}`} } else { return {prompt:`Compute ${w} ÷ 1/${n}.`, answer:String(w*n)} }
+}
+function gen_mixed_add(){ const a=randInt(1,4), b=randInt(1,4), c=randInt(2,9), d=randInt(2,9); const s=a+b, [sn,sd]=simplifyFrac(c,d); return {prompt:`Compute ${a} ${c}/${d} + ${b} ${sn}/${sd}.`, answer:`${s} ${sn}/${sd}`} }
+function gen_dec_place(){ const n=(randInt(100,999)/10).toFixed(1); return {prompt:`What digit is in the hundredths place of ${n}0?`, answer:n[3]} }
+function gen_dec_compare(){ const a=(randInt(100,999)/100).toFixed(2), b=(randInt(100,999)/100).toFixed(2); const sym= (+a===+b? '=' : (+a<+b? '<' : '>')); return {prompt:`Use <, >, or = : ${a} __ ${b}`, answer:sym} }
+function gen_dec_round(){ const n=(randInt(1000,9999)/100).toFixed(2); return {prompt:`Round ${n} to the nearest tenth.`, answer:(Math.round(parseFloat(n)*10)/10).toFixed(1)} }
+function gen_dec_add_sub(){ const a=(randInt(100,999)/10).toFixed(1), b=(randInt(100,999)/10).toFixed(1); const op=choice(['+','−']); const ans=(op==='+'? (parseFloat(a)+parseFloat(b)) : (parseFloat(a)-parseFloat(b))); return {prompt:`Compute ${a} ${op} ${b}.`, answer:ans.toFixed(1)} }
+function gen_dec_mul(){ const a=(randInt(10,999)/10).toFixed(1), b=(randInt(10,999)/10).toFixed(1); const ans=(parseFloat(a)*parseFloat(b)).toFixed(2); return {prompt:`Compute ${a} × ${b}.`, answer:ans} }
+function gen_dec_div_whole(){ const a=(randInt(100,999)/10).toFixed(1), b=randInt(2,9); return {prompt:`Compute ${a} ÷ ${b}.`, answer:(parseFloat(a)/b).toFixed(2)} }
+function gen_percent(){ const p=choice([5,10,15,20,25,30,50]); const n=randInt(40,200); return {prompt:`Find ${p}% of ${n}.`, answer:String(Math.round(n*p/100))} }
+function gen_conv_fdp(){ const a=randInt(1,9), b=randInt(a+1,12); const dec=(a/b).toFixed(2); const perc=Math.round(100*a/b); return {prompt:`Convert ${a}/${b} to decimal and percent.`, answer:`${dec}, ${perc}%`} }
+
+function gen_alg_eval(){ const x=randInt(2,9), a=randInt(2,5), b=randInt(1,9); return {prompt:`Evaluate for x=${x}: ${a}x + ${b}`, answer:String(a*x+b)} }
+function gen_words_to_expr(){ const a=randInt(2,9); return {prompt:`Write an expression: "the product of ${a} and a number n increased by 5"`, answer:`${a}n + 5`} }
+function gen_props(){ const a=randInt(2,9), b=randInt(2,9), c=randInt(2,9); return {prompt:`Use distributive property to expand ${a}(${b}+${c}).`, answer:`${a*b} + ${a*c}`} }
+function gen_one_step(){ const a=randInt(2,9), x=randInt(5,30); const b=x+a; return {prompt:`Solve x + ${a} = ${b}`, answer:String(x)} }
+function gen_two_step(){ const a=randInt(2,5), x=randInt(2,10), b=randInt(1,9); const c=a*x + b; return {prompt:`Solve ${a}x + ${b} = ${c}`, answer:String(x)} }
+function gen_inequalities(){ const a=randInt(2,6), x=randInt(2,10); const c=a*x; return {prompt:`Solve ${a}x ≤ ${c}`, answer:`x ≤ ${x}`} }
+function gen_patterns_alg(){ const a=randInt(2,6), b=randInt(1,9); const xs=[1,2,3,4]; const ys=xs.map(x=>a*x+b); return {prompt:`Fill rule values for y=${a}x+${b} when x=1,2,3,4.`, answer:ys.join(', ')} }
+function gen_functions(){ const a=randInt(2,5), b=randInt(0,6); const xs=shuffle([0,1,2,3,4,5]).slice(0,3).sort((x,y)=>x-y); const ys=xs.map(x=>a*x+b); return {prompt:`Complete the function table for y=${a}x+${b} at x=${xs.join(', ')}.`, answer:ys.join(', ')} }
+function gen_graph_points(diagrams){ const pts=[[randInt(1,8),randInt(1,8)],[randInt(1,8),randInt(1,8)],[randInt(1,8),randInt(1,8)]]; const prompt=`Plot the points ${pts.map(p=>`(${p[0]},${p[1]})`).join(', ')} on the coordinate plane.`; const answer=`Points: ${pts.map(p=>`(${p[0]},${p[1]})`).join(', ')}`; const canvas = diagrams? mkCanvas(260,180):null; if(canvas) drawAxes(canvas,{xmin:0,xmax:10,ymin:0,ymax:10,step:1,grid:true,labels:true}); return {prompt, answer, canvas}; }
+function gen_distance_plane(diagrams){ const A=[randInt(0,5),randInt(0,5)], B=[randInt(6,10),randInt(6,10)]; const dx=B[0]-A[0], dy=B[1]-A[1]; const dist=Math.sqrt(dx*dx+dy*dy).toFixed(2); const prompt=`On the coordinate plane, find the distance between A${`(${A[0]},${A[1]})`} and B${`(${B[0]},${B[1]})`}.`; const canvas = diagrams? mkCanvas(260,180):null; if(canvas){ drawAxes(canvas,{xmin:0,xmax:10,ymin:0,ymax:10,step:1,grid:true,labels:true}); const ctx=canvas.getContext('2d'); const pad=30,W=canvas.width,H=canvas.height; const x0=pad,y0=H-pad,x1=W-pad,y1=pad; const sx=(x1-x0)/10, sy=(y0-y1)/10; const drawPoint=(x,y)=>{const X=x0+x*sx,Y=y0-y*sy; ctx.fillStyle='#ef4444'; ctx.beginPath(); ctx.arc(X,Y,3,0,2*Math.PI); ctx.fill();}; drawPoint(A[0],A[1]); drawPoint(B[0],B[1]); }
+  return {prompt, answer:`${dist}`, canvas}; }
+
+function gen_perimeter(diagrams){ const a=randInt(3,15), b=randInt(3,15); const prompt=`Find the perimeter of a rectangle with length ${a} cm and width ${b} cm.`; return {prompt, answer:`${2*(a+b)} cm`}; }
+function gen_area_rect(diagrams){ const w=randInt(3,12), h=randInt(3,12); const prompt=`Find the area of the rectangle.`; const canvas = diagrams? mkCanvas(260,180):null; if(canvas) drawRectDims(canvas,w,h); return {prompt, answer:`${w*h} cm²`, canvas}; }
+function gen_area_tri(diagrams){ const base=randInt(4,12), height=randInt(3,10); const canvas = diagrams? mkCanvas(260,180):null; if(canvas) drawTriangleDims(canvas,base,height); return {prompt:`Find the area of the triangle.`, answer:`${0.5*base*height} cm²`, canvas}; }
+function gen_volume_prism(diagrams){ const L=randInt(2,10), W=randInt(2,10), H=randInt(2,10); const prompt=`Find the volume of a rectangular prism with dimensions ${L} cm × ${W} cm × ${H} cm.`; return {prompt, answer:`${L*W*H} cm³`}; }
+function gen_angles_types(diagrams){ const deg=choice([30,45,60,90,120,135]); return {prompt:`Classify the angle of ${deg}° (acute/right/obtuse/straight).`, answer: deg<90? 'Acute' : deg===90? 'Right' : deg<180? 'Obtuse' : 'Straight'} }
+function gen_angle_add(diagrams){ const x=randInt(20,70), y=randInt(20,70); const sum=x+y; return {prompt:`Two adjacent angles share a vertex: x=${x}°, y=${y}°. Find x+y.`, answer:`${sum}°`} }
+function gen_unit_convert(){ const cm=randInt(120,450); return {prompt:`Convert ${cm} cm to meters.`, answer:`${(cm/100).toFixed(2)} m`} }
+function gen_circle_intro(){ const d=randInt(4,20); return {prompt:`A circle has diameter ${d} cm. Approximate circumference using C≈πd (π≈3.14).`, answer:`${(3.14*d).toFixed(2)} cm`} }
+
+function gen_data_bar(diagrams){ const cats=['A','B','C','D']; const vals=[randInt(2,9),randInt(2,9),randInt(2,9),randInt(2,9)]; const canvas = diagrams? mkCanvas(260,180):null; if(canvas) drawBarChart(canvas,cats,vals); const idx=randInt(0,3); return {prompt:`Bar graph shows counts for A–D. What is the value for ${cats[idx]}?`, answer:String(vals[idx]), canvas}; }
+function gen_line_plot(diagrams){ const dataset = Array.from({length:8},()=>randInt(1,9)).sort((a,b)=>a-b); const canvas = diagrams? mkCanvas(260,180):null; if(canvas){ const pts=dataset.map((x,i)=>[x, randInt(3,9)]); drawLinePlot(canvas, pts); }
+  const mid = dataset.length/2; const median = (dataset[mid-1]+dataset[mid])/2; return {prompt:`Line plot data (values 1–9). Find the median of: ${dataset.join(', ')}.`, answer:String(median), canvas}; }
+function gen_mean(){ const arr=Array.from({length:6},()=>randInt(2,12)); const sum=arr.reduce((a,b)=>a+b,0); const mean=(sum/arr.length).toFixed(2); return {prompt:`Find the mean of: ${arr.join(', ')}.`, answer:String(mean)} }
+function gen_prob_simple(){ const red=randInt(1,5), blue=randInt(1,5); const total=red+blue; return {prompt:`A bag has ${red} red and ${blue} blue marbles. P(red) = ?`, answer:`${red}/${total}`} }
+
+// Map subtopic id -> generator
+const GEN = {
+  nn_place_value: gen_place_value,
+  nn_compare_order: gen_compare_order,
+  nn_rounding: gen_rounding,
+  nn_factors_multiples: gen_factors_multiples,
+  nn_gcf_lcm: gen_gcf_lcm,
+  nn_prime_composite: gen_prime_composite,
+  nn_multi_mult: gen_multi_mult,
+  nn_long_div: gen_long_div,
+  nn_order_ops: gen_order_ops,
+  nn_estimation: gen_estimation,
+  nn_divisibility: gen_divisibility,
+  nn_powers_exponents: gen_powers,
+  nn_patterns: gen_patterns,
+
+  fr_equiv: gen_equiv_frac,
+  fr_compare: gen_compare_frac,
+  fr_add_unlike: gen_add_unlike,
+  fr_mul: gen_mul_frac,
+  fr_unit_div: gen_unit_div,
+  fr_mixed_add: gen_mixed_add,
+  dec_place_value: gen_dec_place,
+  dec_compare: gen_dec_compare,
+  dec_round: gen_dec_round,
+  dec_add_sub: gen_dec_add_sub,
+  dec_mul: gen_dec_mul,
+  dec_div_whole: gen_dec_div_whole,
+  perc_basics: gen_percent,
+  conv_fdp: gen_conv_fdp,
+
+  alg_eval: gen_alg_eval,
+  alg_words_to_expr: gen_words_to_expr,
+  alg_props: gen_props,
+  alg_one_step: gen_one_step,
+  alg_two_step: gen_two_step,
+  alg_inequalities: gen_inequalities,
+  alg_patterns: gen_patterns_alg,
+  alg_functions: gen_functions,
+  alg_graph_points: (d)=>gen_graph_points(d==='yes'),
+  alg_distance: (d)=>gen_distance_plane(d==='yes'),
+
+  geo_perimeter: gen_perimeter,
+  geo_area_rect: (d)=>gen_area_rect(d==='yes'),
+  geo_area_triangle: (d)=>gen_area_tri(d==='yes'),
+  geo_volume_prism: gen_volume_prism,
+  geo_angles_types: gen_angles_types,
+  geo_angle_addition: gen_angle_add,
+  geo_unit_convert: gen_unit_convert,
+  geo_circle_intro: gen_circle_intro,
+  geo_distance_coord: (d)=>gen_distance_plane(d==='yes'),
+
+  data_bar: (d)=>gen_data_bar(d==='yes'),
+  data_line: (d)=>gen_line_plot(d==='yes'),
+  data_mean: gen_mean,
+  prob_simple: gen_prob_simple,
+};
+
+// Fallback generic generator by strand
+function fallbackFor(strand){
+  if(strand.includes('Fractions')) return gen_add_unlike();
+  if(strand.includes('Algebra')) return gen_one_step();
+  if(strand.includes('Measurement')) return gen_area_rect('yes');
+  if(strand.includes('Data')) return gen_data_bar('yes');
+  return gen_order_ops();
+}
+
+// ------------------------------ Worked Example ------------------------------
+function makeWorkedExample(subId, diagrams){
+  let ex;
+  switch(subId){
+    case 'fr_add_unlike': ex = { steps:["Find LCM of denominators.","Rename fractions.","Add numerators and simplify."], ...gen_add_unlike() }; break;
+    case 'dec_mul': ex = { steps:["Ignore decimals, multiply whole numbers.","Count total decimal places.","Place decimal in product."], ...gen_dec_mul() }; break;
+    case 'alg_two_step': ex = { steps:["Subtract constant from both sides.","Divide by coefficient."], ...gen_two_step() }; break;
+    case 'geo_area_triangle': ex = { steps:["Use A=1/2×b×h.","Substitute base & height.","Compute."], ...gen_area_tri(diagrams) }; break;
+    case 'data_mean': ex = { steps:["Add all values.","Divide by how many values."], ...gen_mean() }; break;
+    default: ex = { steps:["Work through the example carefully."], ...fallbackFor('')} ;
+  }
+  return ex;
+}
+
+// ------------------------------ UI Wiring ------------------------------
+const inStrand=document.getElementById('inStrand');
+const inSubtopic=document.getElementById('inSubtopic');
+function populateStrands(){ inStrand.innerHTML=''; Object.keys(STRANDS).forEach((s,i)=>{ const opt=document.createElement('option'); opt.value=s; opt.textContent=s; inStrand.appendChild(opt); }); }
+function populateSubtopics(){ const s=inStrand.value; inSubtopic.innerHTML=''; STRANDS[s].forEach(([id,label])=>{ const opt=document.createElement('option'); opt.value=id; opt.textContent=label; inSubtopic.appendChild(opt); }); }
+populateStrands(); populateSubtopics(); inStrand.addEventListener('change', populateSubtopics);
+
+document.getElementById('btnClear').addEventListener('click', ()=>{ document.getElementById('out').innerHTML=''; });
+
+document.getElementById('btnGen').addEventListener('click', ()=>{
+  const out=document.getElementById('out'); out.innerHTML='';
+  const school=document.getElementById('inSchool').value.trim();
+  const type=document.getElementById('inType').value;
+  const grade=document.getElementById('inGrade').value;
+  const strand=inStrand.value;
+  const sub=inSubtopic.value;
+  const qCount=parseInt(document.getElementById('inQ').value,10);
+  const cols=parseInt(document.getElementById('inCols').value,10);
+  const diagrams=document.getElementById('inDiagrams').value;
+  const exPos=document.getElementById('inExample').value;
+  const showKey=document.getElementById('inKey').value==='show';
+
+  // Header
+  const header=document.createElement('div');
+  header.innerHTML = `
+    <div class="flex items-center justify-between">
+      <div class="text-lg worksheet-type">${type}</div>
+      <div class="text-sm text-slate-500">${todayStr()}</div>
+    </div>
+    <div class="mt-1 text-2xl gradient-school">${school||'_______________________________'}</div>
+    <div class="text-sm text-slate-600">Grade: <span class="font-semibold">${grade}</span> &nbsp; | &nbsp; Strand: <span class="font-semibold">${strand}</span></div>
+    <div class="mt-2 text-sm">Name: <span class="answer-line" style="min-width:14rem"></span> &nbsp; Score: <span class="answer-line" style="min-width:6rem"></span> / ${qCount}</div>
+    <div class="mt-3 blue-sep"></div>
+  `;
+  out.appendChild(header);
+
+  // Worked example (optional)
+  const answers=[];
+  if(exPos==='top'){
+    const ex=makeWorkedExample(sub, diagrams==='yes');
+    const exBox=document.createElement('div');
+    exBox.className='mt-4 border rounded-xl p-3 bg-amber-50';
+    exBox.innerHTML=`<div class="font-semibold mb-1">Worked example</div><div>${ex.prompt}</div>`;
+    const ul=document.createElement('ul'); ul.className='list-disc pl-6 text-sm';
+    ex.steps.forEach(s=>{ const li=document.createElement('li'); li.textContent=s; ul.appendChild(li); });
+    exBox.appendChild(ul);
+    const sol=document.createElement('div'); sol.className='text-sm mt-1 text-emerald-700'; sol.textContent=`Solution: ${ex.answer}`; exBox.appendChild(sol);
+    if(ex.canvas) exBox.appendChild(ex.canvas);
+    out.appendChild(exBox);
+  }
+
+  // Questions grid
+  const grid=document.createElement('div'); grid.className=`mt-4 flex flex-wrap grid-cols-${cols}`;
+  for(let i=1;i<=qCount;i++){
+    let item;
+    if(GEN[sub]){ item = GEN[sub](diagrams); } else { item = fallbackFor(strand); }
+    const card=document.createElement('div'); card.className='qcol p-3';
+    const box=document.createElement('div'); box.className='question border rounded-xl p-3 min-h-[70px]'; box.setAttribute('data-q', i);
+    box.innerHTML = `${item.prompt}<div class="mt-2 text-slate-500">Answer: <span class="answer-line" style="min-width:10rem"></span></div>`;
+    if(item.canvas) box.appendChild(item.canvas);
+    card.appendChild(box); grid.appendChild(card);
+    answers.push(`${i}. ${item.answer}`);
+  }
+  out.appendChild(grid);
+
+  // Answer key
+  if(showKey){
+    const key=document.createElement('div'); key.className='mt-6';
+    key.innerHTML = `<div class="font-bold text-lg">Answer Key</div>`;
+    const pre=document.createElement('pre'); pre.className='mt-2 bg-slate-50 border rounded-xl p-3 whitespace-pre-wrap text-sm'; pre.textContent=answers.join('\n');
+    key.appendChild(pre); out.appendChild(key);
+  }
+});
+</script>
+</body>
+</html>
